@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Histórico de Avaliações</title>
+
+<style>
+/* --- estilo mantido / leve refinamento --- */
+body{margin:0;font-family:Arial;background:#e3f2fd;color:#0d1b2a}
+body.dark{background:#0b132b;color:#fff}
+.container{max-width:480px;margin:20px auto;padding:16px}
+.top-bar{display:flex;justify-content:space-between;align-items:center}
+.top-actions{display:flex;gap:10px}
+.btn-icon{background:#1e88e5;color:#fff;border:none;width:42px;height:42px;border-radius:50%;font-size:18px;cursor:pointer}
+h1{text-align:center;color:#1565c0}body.dark h1{color:#90caf9}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.controls input,.controls select{padding:10px;border-radius:12px;border:none;font-weight:700}
+.card{background:#fff;border-radius:18px;padding:16px;margin-top:14px}
+body.dark .card{background:#1c2541}
+.func{font-weight:800}.info{font-size:14px;opacity:.8}
+.grafico-scroll{overflow-x:auto;margin-top:10px}
+canvas{background:#fff;border-radius:12px}body.dark canvas{background:#111}
+.btn{width:100%;padding:12px;margin-top:8px;border:none;border-radius:14px;font-weight:800;cursor:pointer;background:#3498db;color:#fff}
+.btn.del{background:#e74c3c}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="top-bar">
+    <div></div>
+    <div class="top-actions">
+      <button class="btn-icon" onclick="toggleDark()">🌙</button>
+      <button class="btn-icon" onclick="gerarPDF()">📄</button>
+    </div>
+  </div>
+
+  <h1>📊 Histórico de Avaliações</h1>
+
+  <!-- CONTROLES -->
+  <div class="controls">
+    <input type="text" id="busca" placeholder="🔎 Buscar funcionário">
+    <select id="ordenar">
+      <option value="data">Mais recente</option>
+      <option value="mediaDesc">Maior média</option>
+      <option value="mediaAsc">Menor média</option>
+    </select>
+  </div>
+
+  <!-- LISTA -->
+  <div id="lista"></div>
+
+  <button class="btn" onclick="location.href='avaliacao-cristal.html'">⬅ Voltar</button>
+  <button class="btn del" onclick="limpar()">🗑 Limpar Histórico</button>
+  <button class="btn del" onclick="logout()">🚪 Sair</button>
+
+</div>
+
+<!-- jsPDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+// ====== DADOS E CONFIG ======
+const usuario = JSON.parse(localStorage.getItem("logado"));
+if(!usuario) location.href="login.html";
+
+const chave = "avaliacoes_" + usuario.login;
+let dados = JSON.parse(localStorage.getItem(chave)) || [];
+
+// ====== UTILIDADES ======
+function toggleDark(){
+  document.body.classList.toggle("dark");
+  localStorage.setItem("dark", document.body.classList.contains("dark") ? "1":"0");
+}
+if(localStorage.getItem("dark")==="1") document.body.classList.add("dark");
+
+function logout(){
+  localStorage.removeItem("logado");
+  location.href="login.html";
+}
+
+function salvarDados(){
+  localStorage.setItem(chave, JSON.stringify(dados));
+}
+
+// função segura para achar índice original no array `dados`
+function acharIndexOriginal(item){
+  return dados.findIndex(d =>
+    d.nome === item.nome &&
+    d.data === item.data &&
+    JSON.stringify(d.respostas) === JSON.stringify(item.respostas)
+  );
+}
+
+// ====== CÁLCULO DE MÉDIA ======
+function calcular(res){
+  let s = 0;
+  for(let k in res) s += Number(res[k]);
+  return (s / Object.keys(res).length).toFixed(1);
+}
+
+// ====== RENDER DA LISTA (com filtros e ordenação) ======
+function desenhar(){
+  const listaEl = document.getElementById("lista");
+  listaEl.innerHTML = "";
+
+  let filtro = document.getElementById("busca").value.trim().toLowerCase();
+  let ordem = document.getElementById("ordenar").value;
+
+  // array de itens que vamos mostrar (objetos originais)
+  let mostrados = dados.slice(); // cópia
+
+  // filtro por nome
+  if(filtro){
+    mostrados = mostrados.filter(d => d.nome.toLowerCase().includes(filtro));
+  }
+
+  // ordenação
+  if(ordem === "mediaDesc"){
+    mostrados.sort((a,b) => Number(calcular(b.respostas)) - Number(calcular(a.respostas)));
+  } else if(ordem === "mediaAsc"){
+    mostrados.sort((a,b) => Number(calcular(a.respostas)) - Number(calcular(b.respostas)));
+  } else { // data (mais recente)
+    // assumindo que dados já estão em ordem de inserção; vamos ordenar por data string DD/MM/AAAA
+    mostrados.sort((a,b) => b.data.split("/").reverse().join("").localeCompare(a.data.split("/").reverse().join("")));
+  }
+
+  if(!mostrados.length){
+    listaEl.innerHTML = "<p style='text-align:center'>Nenhum resultado</p>";
+    return;
+  }
+
+  mostrados.forEach(item => {
+    const media = calcular(item.respostas);
+    // achar índice original para ações
+    const originalIndex = acharIndexOriginal(item);
+
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="func">👤 ${item.nome}</div>
+      <div class="info">📅 ${item.data}</div>
+      <div class="info">⭐ Média: <b>${media}</b></div>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <button class="btn" onclick="verDetalhesByIndex(${originalIndex})">🔍 Detalhes</button>
+        <button class="btn del" onclick="excluirByIndex(${originalIndex})">🗑 Excluir</button>
+      </div>
+    `;
+    listaEl.appendChild(card);
+  });
+}
+
+// liga controles
+document.getElementById("busca").addEventListener("input", desenhar);
+document.getElementById("ordenar").addEventListener("change", desenhar);
+
+// primeira renderização
+desenhar();
+
+// ====== AÇÕES (usando índice original) ======
+function verDetalhesByIndex(i){
+  if(i == null || i < 0 || i >= dados.length){ alert("Avaliação não encontrada."); return; }
+  localStorage.setItem("detalheIndex", i);
+  location.href = "detalhes.html";
+}
+
+function excluirByIndex(i){
+  if(i == null || i < 0 || i >= dados.length) { alert("Item não encontrado."); return; }
+  if(!confirm("Excluir avaliação?")) return;
+  dados.splice(i, 1);
+  salvarDados();
+  desenhar();
+}
+
+function limpar(){
+  if(!confirm("Apagar todo histórico?")) return;
+  localStorage.removeItem(chave);
+  dados = [];
+  desenhar();
+}
+
+// ====== FUNÇÃO DE GERAÇÃO DO PDF (corrigida) ======
+function gerarPDF(){
+  if(!dados.length){
+    alert("Não há avaliações para gerar o relatório.");
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
+
+  const pageW = 595;
+  const pageH = 842;
+  const margin = 40;
+  let y = 120;
+  let pageNumber = 1;
+  const NOTA_MAX = 5;
+
+  function rodape(){
+    pdf.setFontSize(9);
+    pdf.setTextColor(130);
+    pdf.text(`Página ${pageNumber}`, pageW/2, pageH-20, {align:"center"});
+  }
+
+  function novaPagina(){
+    rodape();
+    pdf.addPage();
+    pageNumber++;
+    y = 80;
+  }
+
+  /* ================= CABEÇALHO ================= */
+  pdf.setFillColor(10,30,50);
+  pdf.rect(0,0,pageW,90,"F");
+
+  pdf.setFontSize(22);
+  pdf.setTextColor(255);
+  pdf.text("RELATÓRIO DE DESEMPENHO DO TURNO", pageW/2, 45, {align:"center"});
+
+  pdf.setFontSize(10);
+  pdf.setTextColor(210);
+  pdf.text(`Gerado em ${new Date().toLocaleString()}`, pageW/2, 65, {align:"center"});
+
+  pdf.setTextColor(0);
+
+  /* ================= RESUMO ================= */
+  const nomes = [...new Set(dados.map(d => d.nome))];
+
+  let soma = 0, cont = 0, pos = 0, neg = 0;
+
+  nomes.forEach(n=>{
+    const a = dados.filter(d=>d.nome===n)
+      .sort((x,y)=>x.data.split("/").reverse().join("").localeCompare(y.data.split("/").reverse().join("")));
+    if(!a.length) return;
+    const atual = Number(calcular(a.at(-1).respostas));
+    soma += atual; cont++;
+    if(a.length>1){
+      const ant = Number(calcular(a.at(-2).respostas));
+      if(atual>ant) pos++;
+      if(atual<ant) neg++;
+    }
+  });
+
+  const mediaGeral = cont ? (soma/cont).toFixed(1) : "0.0";
+  const mediaNum = Number(mediaGeral);
+
+  pdf.setFontSize(15);
+  pdf.setTextColor(21,101,192);
+  pdf.text("Resumo Geral do Turno", margin, 110);
+
+  pdf.setDrawColor(200);
+  pdf.line(margin,114,pageW-margin,114);
+
+  pdf.setFontSize(11);
+  pdf.setTextColor(0);
+  pdf.text(`Média geral do turno: ${mediaGeral}`, margin, 140);
+  pdf.text(`Funcionários avaliados: ${cont}`, margin, 160);
+  pdf.text(`Evoluções positivas: ${pos}`, margin, 180);
+  pdf.text(`Quedas de desempenho: ${neg}`, margin, 200);
+
+  y = 240;
+
+  /* ================= CARDS ================= */
+  nomes.forEach(nome=>{
+    if(y > pageH-220) novaPagina();
+
+    const a = dados.filter(d=>d.nome===nome)
+      .sort((x,y)=>x.data.split("/").reverse().join("").localeCompare(y.data.split("/").reverse().join("")));
+    if(!a.length) return;
+
+    const atual = Number(calcular(a.at(-1).respostas));
+    const anterior = a.length>1 ? Number(calcular(a.at(-2).respostas)) : null;
+
+    /* Card */
+    pdf.setFillColor(238,242,247);
+    pdf.roundedRect(margin, y-20, pageW-margin*2, 160, 12,12,"F");
+
+    /* faixa lateral */
+    pdf.setFillColor(21,101,192);
+    pdf.rect(margin, y-20, 5, 160, "F");
+
+    /* Conteúdo */
+    pdf.setFontSize(14);
+    pdf.setTextColor(13,27,42);
+    pdf.text(nome, margin+15, y);
+
+    pdf.setFontSize(9);
+    pdf.setTextColor(100);
+    pdf.text(`Última avaliação: ${a.at(-1).data}`, margin+15, y+18);
+
+    pdf.setFontSize(11);
+    pdf.setTextColor(0);
+    pdf.text(`Média atual: ${atual}`, margin+15, y+42);
+    if(anterior!==null)
+      pdf.text(`Média anterior: ${anterior}`, margin+15, y+62);
+
+    /* Gráfico */
+    const gx = pageW - margin - 200;
+    const gy = y + 10;
+    const gH = 80;
+    const scale = gH / NOTA_MAX;
+
+    pdf.setDrawColor(180);
+    pdf.rect(gx, gy, 160, gH);
+
+    pdf.setFillColor(33,150,243);
+    pdf.rect(gx+35, gy + gH - atual*scale, 30, atual*scale, "F");
+
+    if(anterior!==null){
+      pdf.setFillColor(160);
+      pdf.rect(gx+85, gy + gH - anterior*scale, 30, anterior*scale, "F");
+    }
+
+    pdf.setFontSize(8);
+    pdf.setTextColor(80);
+    pdf.text("Atual", gx+35, gy+gH+12);
+    if(anterior!==null)
+      pdf.text("Anterior", gx+85, gy+gH+12);
+
+    pdf.setFontSize(9);
+    pdf.text("Desempenho", gx, gy-6);
+
+    y += 190;
+  });
+
+  /* ================= CONCLUSÃO ================= */
+  novaPagina();
+
+  pdf.setFontSize(16);
+  pdf.setTextColor(21,101,192);
+  pdf.text("Conclusão Geral", margin, 70);
+
+  let texto =
+    mediaNum >= 4.5 ?
+    "O desempenho geral do turno apresenta nível elevado e consistente, indicando boa aderência aos processos e efetividade operacional." :
+    mediaNum >= 3.5 ?
+    "O desempenho geral do turno encontra-se dentro dos parâmetros esperados, porém com margem clara para evolução operacional." :
+    "O desempenho geral do turno encontra-se abaixo do esperado, demandando atenção gerencial imediata.";
+
+  if(pos>neg) texto += " Observa-se tendência positiva de evolução individual.";
+  if(neg>pos) texto += " Recomenda-se acompanhamento individual dos colaboradores com queda recente de desempenho.";
+
+  pdf.setFillColor(238,242,247);
+  pdf.roundedRect(margin,100,pageW-margin*2,220,12,12,"F");
+
+  pdf.setFontSize(11);
+  pdf.setTextColor(0);
+  pdf.text(pdf.splitTextToSize(texto, pageW-margin*2-30), margin+15, 135);
+
+  rodape();
+  pdf.save("relatorio_desempenho_executivo.pdf");
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Avaliação - Cristal</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#e3f2fd;color:#0d1b2a}
+body.dark{background:#0b132b;color:#fff}
+.container{max-width:480px;margin:20px auto;padding:16px}
+header{text-align:center}
+header img{
+  width:180px;
+  margin:0 auto 16px;
+  display:block;
+  filter:drop-shadow(0 6px 12px rgba(0,0,0,.25));
+}
+header h1{
+  margin:6px 0 12px;
+  color:#1565c0;
+  font-size:26px;
+  font-weight:900;
+}
+body.dark header h1{color:#90caf9;}
+header button{
+  background:linear-gradient(135deg,#1e88e5,#42a5f5);
+  color:#fff;
+  border:none;
+  padding:10px 18px;
+  border-radius:24px;
+  cursor:pointer;
+  font-weight:700;
+}
+
+.card{
+  background:#fff;
+  border-radius:20px;
+  padding:18px;
+  margin-top:16px;
+  box-shadow:0 12px 24px rgba(0,0,0,.12);
+}
+body.dark .card{background:#1c2541}
+
+input{
+  width:100%;padding:12px;border-radius:12px;
+  border:1px solid #90caf9;margin-bottom:12px
+}
+body.dark input{
+  background:#0b132b;color:#fff;border-color:#3a86ff
+}
+
+.group-title{font-weight:800;margin:18px 0 8px;color:#1565c0}
+body.dark .group-title{color:#64b5f6}
+
+.question{font-size:14px;margin-bottom:6px}
+
+.buttons{display:flex;gap:8px;margin-bottom:14px}
+.buttons button{
+  flex:1;padding:10px;border-radius:10px;
+  border:1px solid #90caf9;
+  background:#f1f8ff;font-weight:700
+}
+.buttons button.active{
+  background:#1e88e5;color:#fff
+}
+body.dark .buttons button{
+  background:#1c2541;color:#fff;border-color:#3a86ff
+}
+body.dark .buttons button.active{
+  background:#3a86ff
+}
+
+.actions{display:flex;gap:8px}
+.save-btn{flex:1;background:#2ecc71;color:#fff;padding:14px;border:none;border-radius:14px}
+.new-btn{flex:1;background:#3498db;color:#fff;padding:14px;border:none;border-radius:14px}
+.historico-btn{
+  margin-top:12px;width:100%;padding:14px;
+  border-radius:14px;background:#9b59b6;color:#fff;border:none
+}
+
+#resultado{margin-top:14px;font-weight:700;text-align:center}
+
+.background{position:fixed;inset:0;z-index:-1}
+
+.snowflake,.ice{
+  position:absolute;top:-10%;animation:fall linear infinite
+}
+.snowflake{color:rgba(30,136,229,.45)}
+.ice{
+  width:14px;height:14px;border-radius:4px;
+  background:rgba(180,220,255,.7)
+}
+
+@keyframes fall{
+  to{transform:translateY(120vh) rotate(360deg)}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+<header>
+<img src="logo.png" onerror="this.style.display='none'">
+<h1>Avaliação de Desempenho</h1>
+<button id="btnDark">🌙 Modo escuro</button>
+</header>
+
+<div class="card">
+<input id="nome" placeholder="Nome do colaborador">
+<div id="avaliacoes"></div>
+
+<div class="actions">
+<button class="save-btn" id="btnSalvar">Salvar Avaliação</button>
+<button class="new-btn" onclick="location.reload()">Nova</button>
+</div>
+
+<button class="historico-btn" onclick="location.href='historico.html'">
+📊 Histórico de Avaliações
+</button>
+
+<div id="resultado"></div>
+</div>
+</div>
+
+<div class="background" id="bg"></div>
+
+<script>
+const criterios = [
+  {
+    titulo: "1️⃣ Desempenho Operacional",
+    itens: [
+      "Ritmo de produção",
+      "Resistência física",
+      "Postura operacional",
+      "Agilidade operacional",
+      "Organização do posto"
+    ]
+  },
+  {
+    titulo: "2️⃣ Conhecimento Técnico",
+    itens: [
+      "Conhecimento do processo",
+      "Gestão de tempo",
+      "Fluxo operacional",
+      "Qualidade da execução"
+    ]
+  },
+  {
+    titulo: "3️⃣ Operação de Máquinas",
+    itens: [
+      "Partida e desligamento",
+      "Identificação de falhas",
+      "Limpeza e conservação",
+      "Ajustes operacionais",
+      "Troca de bobina (setup de máquina)",
+      "Agilidade no empacotamento manual"
+    ]
+  },
+  {
+    titulo: "4️⃣ Segurança do Trabalho",
+    itens: [
+      "Uso correto de EPI",
+      "Atenção aos riscos",
+      "Respeito aos limites operacionais"
+    ]
+  },
+  {
+    titulo: "5️⃣ Comprometimento Profissional",
+    itens: [
+      "Pontualidade",
+      "Assiduidade",
+      "Proatividade"
+    ]
+  }
+];
+
+let respostas = {};
+const avaliacoes = document.getElementById("avaliacoes");
+const resultado = document.getElementById("resultado");
+
+criterios.forEach(g=>{
+  let t=document.createElement("div");
+  t.className="group-title";
+  t.innerText=g.titulo;
+  avaliacoes.appendChild(t);
+
+  g.itens.forEach(i=>{
+    let q=document.createElement("div");
+    q.className="question";
+    q.innerText=i;
+    avaliacoes.appendChild(q);
+
+    let bts=document.createElement("div");
+    bts.className="buttons";
+
+    for(let n=1;n<=5;n++){
+      let b=document.createElement("button");
+      b.innerText=n;
+      b.onclick=()=>{
+        respostas[i]=n;
+        [...bts.children].forEach(x=>x.classList.remove("active"));
+        b.classList.add("active");
+      };
+      bts.appendChild(b);
+    }
+    avaliacoes.appendChild(bts);
+  });
+});
+
+document.getElementById("btnSalvar").onclick = () => {
+  const nome = document.getElementById("nome").value.trim();
+  if (!nome) return alert("Informe o nome do colaborador.");
+
+  const totalItens = criterios.reduce((s, g) => s + g.itens.length, 0);
+  const respondidos = Object.keys(respostas).length;
+
+  if (respondidos < totalItens) {
+    return alert("Preencha todos os critérios antes de salvar a avaliação.");
+  }
+
+  let total = 0;
+  for (let k in respostas) total += respostas[k];
+
+  const media = (total / totalItens).toFixed(2);
+
+  resultado.innerHTML = `⭐ Total: ${total}<br>📊 Média: ${media}`;
+
+  const usuario = JSON.parse(localStorage.getItem("logado"));
+  if (!usuario) return alert("Faça login novamente.");
+
+  const chave = "avaliacoes_" + usuario.login;
+  const dados = JSON.parse(localStorage.getItem(chave)) || [];
+
+  dados.push({
+    nome,
+    respostas,
+    media,
+    data: new Date().toLocaleString("pt-BR")
+  });
+
+  localStorage.setItem(chave, JSON.stringify(dados));
+
+  alert("Avaliação salva com sucesso ✅");
+};
+
+document.getElementById("btnDark").onclick=()=>{
+  document.body.classList.toggle("dark");
+};
+
+setInterval(()=>{
+  const p=document.createElement("div");
+  p.className=Math.random()>0.5?"snowflake":"ice";
+  p.style.left=Math.random()*100+"vw";
+  p.style.animationDuration=(6+Math.random()*8)+"s";
+  document.getElementById("bg").appendChild(p);
+  setTimeout(()=>p.remove(),15000);
+},350);
+</script>
+</body>
+</html>

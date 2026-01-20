@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Detalhes da Avaliação</title>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial, Helvetica, sans-serif;
+  background:#e3f2fd;
+  color:#0d1b2a;
+}
+body.dark{
+  background:#0b132b;
+  color:#fff;
+}
+
+.container{
+  max-width:520px;
+  margin:20px auto;
+  padding:16px;
+}
+
+.card{
+  background:#fff;
+  border-radius:18px;
+  padding:16px;
+  box-shadow:0 10px 22px rgba(0,0,0,.15);
+}
+body.dark .card{background:#1c2541}
+
+h2{text-align:center;color:#1565c0}
+body.dark h2{color:#90caf9}
+
+.grafico-scroll{
+  overflow-x:auto;
+  margin:16px 0;
+  padding-bottom:12px;
+}
+
+canvas{
+  display:block;
+  background:rgba(255,255,255,.9);
+  border-radius:16px;
+}
+body.dark canvas{
+  background:rgba(28,37,65,.95);
+}
+
+.info-box{
+  margin-top:12px;
+  padding:12px;
+  border-radius:14px;
+  background:#ecf4ff;
+  font-weight:800;
+}
+body.dark .info-box{
+  background:#23315d;
+}
+
+.resumo,.melhorias{
+  margin-top:12px;
+  font-weight:700;
+}
+
+.btn{
+  width:100%;
+  padding:14px;
+  border:none;
+  border-radius:16px;
+  font-weight:800;
+  margin-top:14px;
+  background:#3498db;
+  color:#fff;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<div class="card">
+
+  <h2 id="nome"></h2>
+  <p id="data"></p>
+
+  <div class="info-box" id="comparacao"></div>
+
+  <div class="grafico-scroll">
+    <canvas id="grafico" height="280"></canvas>
+  </div>
+
+  <div class="resumo"></div>
+  <div class="melhorias"></div>
+
+  <button class="btn" onclick="history.back()">⬅ Voltar</button>
+
+</div>
+</div>
+
+<script>
+/* ===== LOGIN ===== */
+const usuario = JSON.parse(localStorage.getItem("logado"));
+if(!usuario) location.href="login.html";
+
+if(localStorage.getItem("dark")==="1")
+  document.body.classList.add("dark");
+
+/* ===== DADOS ===== */
+const index = Number(localStorage.getItem("detalheIndex"));
+const chave = "avaliacoes_" + usuario.login;
+const dados = JSON.parse(localStorage.getItem(chave)) || [];
+const atual = dados[index];
+
+if(!atual){
+  alert("Avaliação não encontrada");
+  history.back();
+}
+
+document.getElementById("nome").innerText = "👤 " + atual.nome;
+document.getElementById("data").innerText = "📅 " + atual.data;
+
+/* ===== MÉDIA ===== */
+function calcularMedia(respostas){
+  let soma=0;
+  Object.values(respostas).forEach(v=>soma+=v);
+  return (soma/Object.keys(respostas).length).toFixed(1);
+}
+
+const mediaAtual = Number(calcularMedia(atual.respostas));
+
+/* ===== BUSCAR AVALIAÇÕES ANTERIORES ===== */
+const anteriores = dados.filter((a,i)=>
+  a.nome === atual.nome && i !== index
+);
+
+let mediaAnterior = null;
+
+if(anteriores.length){
+  let soma = 0;
+  anteriores.forEach(a=>{
+    soma += Number(calcularMedia(a.respostas));
+  });
+  mediaAnterior = (soma / anteriores.length).toFixed(1);
+}
+
+/* ===== COMPARAÇÃO ===== */
+let comparacaoTxt = `📊 Média geral atual: <strong>${mediaAtual}</strong><br>`;
+
+if(mediaAnterior){
+  if(mediaAtual > mediaAnterior)
+    comparacaoTxt += `🔼 Evolução positiva (antes ${mediaAnterior})`;
+  else if(mediaAtual < mediaAnterior)
+    comparacaoTxt += `🔽 Queda de desempenho (antes ${mediaAnterior})`;
+  else
+    comparacaoTxt += `➖ Desempenho mantido (${mediaAnterior})`;
+}else{
+  comparacaoTxt += `🆕 Primeira avaliação registrada`;
+}
+
+document.getElementById("comparacao").innerHTML = comparacaoTxt;
+
+/* ===== PERFIL ===== */
+function gerarPerfil(respostas){
+  let fracos=[];
+  for(let k in respostas)
+    if(respostas[k]<=2) fracos.push(k);
+
+  let perfil="Equilibrado";
+  let descricao="Desempenho estável, com oportunidades de melhoria.";
+
+  if(mediaAtual>=4.5){
+    perfil="🌟 Alta Performance";
+    descricao="Excelente desempenho geral.";
+  }else if(mediaAtual<3){
+    perfil="⚠ Necessita Acompanhamento";
+    descricao="Baixo desempenho em pontos importantes.";
+  }
+
+  return {perfil,descricao,fracos};
+}
+
+/* ===== GRÁFICO ===== */
+function desenharGrafico(canvas,respostas){
+  const ctx = canvas.getContext("2d");
+  const labels = Object.keys(respostas);
+  const valores = Object.values(respostas);
+
+  const bar = 42;
+  const gap = 32;
+  const baseY = 220;
+  const escala = 32;
+
+  canvas.width = labels.length*(bar+gap)+80;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  /* média anterior */
+  if(mediaAnterior){
+    ctx.strokeStyle="#f39c12";
+    ctx.setLineDash([6,6]);
+    ctx.beginPath();
+    ctx.moveTo(30, baseY-mediaAnterior*escala);
+    ctx.lineTo(canvas.width-20, baseY-mediaAnterior*escala);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle="#f39c12";
+    ctx.fillText("Média anterior", 6, baseY-mediaAnterior*escala-6);
+  }
+
+  labels.forEach((l,i)=>{
+    const v = valores[i];
+    const x = 40 + i*(bar+gap);
+    const h = v*escala;
+
+    let cor="#2ecc71";
+    if(v<=2) cor="#e74c3c";
+    else if(v===3) cor="#f39c12";
+
+    ctx.fillStyle=cor;
+    ctx.beginPath();
+    ctx.roundRect(x, baseY-h, bar, h, 8);
+    ctx.fill();
+
+    ctx.fillStyle="#000";
+    ctx.font="bold 14px Arial";
+    ctx.fillText(v, x+14, baseY-h-8);
+
+    ctx.save();
+    ctx.translate(x+bar/2, baseY+18);
+    ctx.rotate(-Math.PI/6);
+    ctx.textAlign="center";
+    ctx.fillStyle="#555";
+    ctx.fillText(l,0,0);
+    ctx.restore();
+  });
+}
+
+desenharGrafico(document.getElementById("grafico"), atual.respostas);
+
+const info = gerarPerfil(atual.respostas);
+
+document.querySelector(".resumo").innerHTML=`
+<strong>Perfil:</strong> ${info.perfil}<br>
+${info.descricao}
+`;
+
+document.querySelector(".melhorias").innerHTML =
+info.fracos.length
+? "<strong>🔧 Pontos de melhoria:</strong><br>"+info.fracos.join("<br>")
+: "✅ Nenhum ponto crítico identificado";
+</script>
+
+</body>
+</html>
