@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Login Líder - Cristal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e88e5">
+
+<style>
+@keyframes icePulse {
+  0%{transform:scale(1);filter:drop-shadow(0 0 15px rgba(30,136,229,.35))}
+  50%{transform:scale(1.08);filter:drop-shadow(0 0 40px rgba(66,165,245,.6))}
+  100%{transform:scale(1);filter:drop-shadow(0 0 15px rgba(30,136,229,.35))}
+}
+@keyframes fall {to{transform:translateY(120vh) rotate(360deg)}}
+@keyframes cardEnter {from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+
+body{
+  margin:0;
+  font-family:'Segoe UI',Arial,sans-serif;
+  height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:linear-gradient(180deg,#e3f2fd,#bbdefb);
+  overflow:hidden;
+}
+
+.container{text-align:center}
+
+.logo{
+  width:200px;
+  margin-bottom:22px;
+  animation:icePulse 4s infinite;
+}
+
+.card{
+  width:100%;
+  max-width:360px;
+  padding:32px 28px;
+  background:rgba(255,255,255,.88);
+  border-radius:24px;
+  box-shadow:0 25px 50px rgba(0,0,0,.3);
+  animation:cardEnter .8s ease-out;
+}
+
+.card h2{
+  margin-bottom:18px;
+  font-size:26px;
+  font-weight:900;
+  color:#0d47a1;
+}
+
+input{
+  width:100%;
+  padding:15px;
+  margin-top:14px;
+  border-radius:16px;
+  border:1px solid #90caf9;
+  font-size:16px;
+}
+
+button{
+  width:100%;
+  margin-top:20px;
+  padding:15px;
+  border-radius:22px;
+  border:none;
+  font-size:17px;
+  font-weight:900;
+  color:#fff;
+  background:linear-gradient(135deg,#1e88e5,#42a5f5);
+  cursor:pointer;
+}
+
+#msg{
+  margin-top:14px;
+  font-weight:700;
+  color:#c62828;
+}
+
+.background{
+  position:fixed;
+  inset:0;
+  z-index:-1;
+}
+
+.snowflake,.ice{
+  position:absolute;
+  top:-10%;
+  animation:fall linear infinite;
+}
+
+.snowflake{color:rgba(30,136,229,.4)}
+.ice{
+  width:16px;height:16px;
+  background:rgba(180,220,255,.75);
+  border-radius:4px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <img src="logo.png" class="logo">
+  <div class="card" id="card">
+    <h2>🔐 Login do Líder</h2>
+    <input id="login" placeholder="Usuário">
+    <input id="senha" type="password" placeholder="Senha">
+    <button onclick="entrar()">Entrar</button>
+    <div id="msg"></div>
+  </div>
+</div>
+
+<div class="background" id="bg"></div>
+
+<script>
+/* ===== SERVICE WORKER ===== */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("service-worker.js");
+}
+
+/* ===== USUÁRIOS ===== */
+const usuarios = [
+  {login:"mauricio", nome:"Maurício", cargo:"Encarregado", turno:"Manhã", senha:"gelo"},
+  {login:"yuri", nome:"Yuri", cargo:"Encarregado", turno:"Tarde", senha:"cristal"},
+  {login:"geraldo", nome:"Geraldo", cargo:"Supervisor", turno:"Tarde", senha:"cristal2"},
+  {login:"leandro", nome:"Leandro", cargo:"Encarregado", turno:"Noite", senha:"1202"}
+];
+
+if(!localStorage.getItem("usuarios")){
+  localStorage.setItem("usuarios", JSON.stringify(usuarios));
+}
+
+function entrar(){
+  msg.innerText="";
+
+  const l = login.value.trim().toLowerCase();
+  const s = senha.value.trim();
+
+  const lista = JSON.parse(localStorage.getItem("usuarios"));
+  const user = lista.find(u=>u.login===l && u.senha===s);
+
+  if(!user){
+    msg.innerText="Login ou senha inválidos";
+    return;
+  }
+
+  localStorage.setItem("logado", JSON.stringify(user));
+
+  card.innerHTML=`
+    <h2>✅ Bem-vindo, ${user.nome}</h2>
+    <p><b>${user.cargo}</b></p>
+    <p>Turno: ${user.turno}</p>
+  `;
+
+  setTimeout(()=>location.href="avaliacao-cristal.html",2000);
+}
+
+/* ===== PARTÍCULAS ===== */
+const bg=document.getElementById("bg");
+setInterval(()=>{
+  const p=document.createElement("div");
+  p.className=Math.random()>.5?"snowflake":"ice";
+  if(p.className==="snowflake")p.innerHTML="❄";
+  p.style.left=Math.random()*100+"vw";
+  p.style.animationDuration=(6+Math.random()*8)+"s";
+  bg.appendChild(p);
+  setTimeout(()=>p.remove(),15000);
+},300);
+</script>
+</body>
+</html>
